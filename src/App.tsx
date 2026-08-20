@@ -26,7 +26,8 @@ import { sound } from './utils/sound';
 import { speechService } from './utils/speechSynthesis';
 import { useSpeechRecognition } from './hooks/useSpeechRecognition';
 
-const TURN_TIME_LIMIT = 10.0; // 10초 제한시간
+const DEFAULT_TURN_TIME_LIMIT = 10.0; // 기본 10초 제한시간
+const EASY_TURN_TIME_LIMIT = 15.0; // 초급 15초 제한시간
 
 export default function App() {
   // Game Configuration & Navigation
@@ -56,8 +57,11 @@ export default function App() {
   const [maxStreak, setMaxStreak] = useState<number>(0);
   const [lastScoreGain, setLastScoreGain] = useState<number | null>(null);
 
-  // 10-Second Timer State (사용자 요구: 10초 제한)
-  const [timeLeft, setTimeLeft] = useState<number>(TURN_TIME_LIMIT);
+  // Turn time limit based on difficulty (초급: 15초, 중급/고급: 10초)
+  const currentTurnLimit = aiDifficulty === 'easy' ? EASY_TURN_TIME_LIMIT : DEFAULT_TURN_TIME_LIMIT;
+
+  // Timer State
+  const [timeLeft, setTimeLeft] = useState<number>(DEFAULT_TURN_TIME_LIMIT);
   const [isTimerRunning, setIsTimerRunning] = useState<boolean>(false);
 
   // Feedback & Hints
@@ -65,10 +69,11 @@ export default function App() {
   const [hintWord, setHintWord] = useState<string | null>(null);
   const [hintsLeft, setHintsLeft] = useState<number>(3);
 
-  // Game Over Details
+  // Game Over Details & Suggestions
   const [gameOverReason, setGameOverReason] = useState<'timeout' | 'giveup' | 'noword' | 'wrong' | 'win'>('timeout');
   const [winnerName, setWinnerName] = useState<string | undefined>(undefined);
   const [isNewHighScore, setIsNewHighScore] = useState<boolean>(false);
+  const [suggestedWords, setSuggestedWords] = useState<string[]>([]);
 
   // Local Storage Persistent Stats
   const [highScore, setHighScore] = useState<number>(0);
@@ -155,6 +160,15 @@ export default function App() {
     if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
     if (aiTimeoutRef.current) clearTimeout(aiTimeoutRef.current);
 
+    // 복기용 추천 단어 계산 (마지막 글자로 시작하는 미사용 단어 최대 3개)
+    const lastChar = currentWord ? currentWord[currentWord.length - 1] : '';
+    if (lastChar) {
+      const candidates = findWordsStartingWith(lastChar, usedWords).slice(0, 3).map((w) => w.word);
+      setSuggestedWords(candidates);
+    } else {
+      setSuggestedWords([]);
+    }
+
     setGameState('gameover');
     setGameOverReason(reason);
     setWinnerName(winner);
@@ -167,9 +181,9 @@ export default function App() {
     } else {
       sound.playGameOver();
     }
-  }, [score, maxStreak, history.length, updateSavedStats]);
+  }, [score, maxStreak, history.length, currentWord, usedWords, updateSavedStats]);
 
-  // 10초 타이머 로직 (100ms 정밀도)
+  // 타이머 로직 (100ms 정밀도, 난이도별 15.0초 / 10.0초 지원)
   useEffect(() => {
     if (gameState !== 'playing' || !isTimerRunning) {
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
@@ -181,8 +195,8 @@ export default function App() {
         const nextTime = Math.max(0, prev - 0.1);
         const currentIntSec = Math.ceil(nextTime);
 
-        // 초가 바뀔 때 똑딱 사운드 출력
-        if (currentIntSec !== lastTickSecondRef.current && currentIntSec >= 1 && currentIntSec <= 9) {
+        // 초가 바뀔 때 사운드 출력
+        if (currentIntSec !== lastTickSecondRef.current && currentIntSec >= 1 && currentIntSec <= currentTurnLimit) {
           lastTickSecondRef.current = currentIntSec;
           if (currentIntSec <= 3) {
             sound.playTick(true); // 3초 이하 긴급 틱
@@ -191,7 +205,7 @@ export default function App() {
           }
         }
 
-        // 10초 시간 초과 검사
+        // 제한 시간 초과 검사
         if (nextTime <= 0.05) {
           if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
 
@@ -212,7 +226,7 @@ export default function App() {
     return () => {
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
     };
-  }, [gameState, isTimerRunning, gameMode, activePlayer, handleGameOver]);
+  }, [gameState, isTimerRunning, gameMode, activePlayer, currentTurnLimit, handleGameOver]);
 
   // Start New Game Session
   const handleStartGame = useCallback(() => {
@@ -229,8 +243,9 @@ export default function App() {
     setErrorMessage(null);
     setHintWord(null);
     setHintsLeft(3);
-    setTimeLeft(TURN_TIME_LIMIT);
-    lastTickSecondRef.current = 10;
+    setSuggestedWords([]);
+    setTimeLeft(currentTurnLimit);
+    lastTickSecondRef.current = Math.ceil(currentTurnLimit);
     turnStartTimeRef.current = Date.now();
 
     const initialHistoryItem: WordHistoryItem = {
@@ -249,7 +264,7 @@ export default function App() {
     if (isTtsEnabled) {
       speechService.speak(`게임 시작! 첫 단어는 ${initialWord.word}입니다.`);
     }
-  }, [gameMode, isTtsEnabled]);
+  }, [gameMode, isTtsEnabled, currentTurnLimit]);
 
   // Reset/Restart Game
   const handleResetGame = useCallback(() => {
@@ -262,15 +277,15 @@ export default function App() {
   // AI Turn Execution
   const triggerAiTurn = useCallback((prevWord: string, currentUsed: Set<string>) => {
     setActivePlayer('ai');
-    setTimeLeft(TURN_TIME_LIMIT);
-    lastTickSecondRef.current = 10;
+    setTimeLeft(currentTurnLimit);
+    lastTickSecondRef.current = Math.ceil(currentTurnLimit);
     turnStartTimeRef.current = Date.now();
     setIsTimerRunning(true);
 
     const targetChar = prevWord[prevWord.length - 1];
 
-    // AI 사고 시간 시뮬레이션 (1.2 ~ 2.5초 사이)
-    const thinkingDelay = Math.floor(Math.random() * 1200) + 1200;
+    // AI 사고 시간 시뮬레이션 (1.0 ~ 2.2초 사이)
+    const thinkingDelay = Math.floor(Math.random() * 1200) + 1000;
 
     aiTimeoutRef.current = setTimeout(() => {
       const nextWordItem = pickNextAiWord(targetChar, currentUsed, aiDifficulty);
@@ -310,13 +325,13 @@ export default function App() {
 
       // 플레이어 턴으로 다시 전환
       setActivePlayer('player');
-      setTimeLeft(TURN_TIME_LIMIT);
-      lastTickSecondRef.current = 10;
+      setTimeLeft(currentTurnLimit);
+      lastTickSecondRef.current = Math.ceil(currentTurnLimit);
       turnStartTimeRef.current = Date.now();
       setHintWord(null);
       setErrorMessage(null);
     }, thinkingDelay);
-  }, [aiDifficulty, isTtsEnabled, handleGameOver]);
+  }, [aiDifficulty, isTtsEnabled, currentTurnLimit, handleGameOver]);
 
   // 단어 입력 제출 처리 (플레이어 공통)
   const handleSubmitWord = useCallback((inputWord: string) => {
@@ -392,13 +407,13 @@ export default function App() {
     } else if (gameMode === 'pvp') {
       const nextP = activePlayer === 'player1' ? 'player2' : 'player1';
       setActivePlayer(nextP);
-      setTimeLeft(TURN_TIME_LIMIT);
-      lastTickSecondRef.current = 10;
+      setTimeLeft(currentTurnLimit);
+      lastTickSecondRef.current = Math.ceil(currentTurnLimit);
       turnStartTimeRef.current = Date.now();
     } else {
-      // 1인 릴레이 모드: 10초 타이머 즉시 리셋 후 계속 플레이어 턴 유지
-      setTimeLeft(TURN_TIME_LIMIT);
-      lastTickSecondRef.current = 10;
+      // 1인 릴레이 모드: 타이머 즉시 리셋 후 계속 플레이어 턴 유지
+      setTimeLeft(currentTurnLimit);
+      lastTickSecondRef.current = Math.ceil(currentTurnLimit);
       turnStartTimeRef.current = Date.now();
     }
   }, [
@@ -410,6 +425,7 @@ export default function App() {
     streak,
     maxStreak,
     timeLeft,
+    currentTurnLimit,
     triggerAiTurn,
   ]);
 
@@ -504,10 +520,10 @@ export default function App() {
               highScore={highScore}
             />
 
-            {/* 10-Second Timer Gauge */}
+            {/* Timer Gauge (15초 초급 / 10초 일반) */}
             <TimerGauge
               timeLeft={timeLeft}
-              maxTime={TURN_TIME_LIMIT}
+              maxTime={currentTurnLimit}
               isActive={gameState === 'playing'}
               currentPlayerName={getActivePlayerDisplayName()}
               isUrgent={timeLeft <= 3.0}
@@ -549,7 +565,7 @@ export default function App() {
       <footer className="w-full border-t border-white/10 py-4 text-center text-xs text-white/40 font-mono">
         <div className="max-w-4xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
           <span className="tracking-wider uppercase font-bold text-[11px] text-white/50">
-            끝말잇기 10초 릴레이 • 국립국어원 표준 두음법칙 공식 지원
+            끝말잇기 타임어택 릴레이 • 국립국어원 표준 두음법칙 공식 지원
           </span>
           <div className="flex items-center gap-4 text-xs font-bold uppercase tracking-wider">
             <button
@@ -578,9 +594,14 @@ export default function App() {
         wordCount={history.length}
         isNewHighScore={isNewHighScore}
         history={history}
+        timeLimit={currentTurnLimit}
+        lastWord={currentWord}
+        targetChar={targetChar}
+        suggestedWords={suggestedWords}
         onRestart={handleStartGame}
         onGoHome={() => setGameState('idle')}
         winnerName={winnerName}
+        activePlayerName={getActivePlayerDisplayName()}
       />
 
       <RulesModal

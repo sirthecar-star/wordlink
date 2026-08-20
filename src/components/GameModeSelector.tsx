@@ -33,7 +33,7 @@ export const GameModeSelector: React.FC<GameModeSelectorProps> = ({
           SELECT GAME MODE
         </h2>
         <p className="text-xs sm:text-sm text-neutral-400 mt-1.5 max-w-md mx-auto">
-          10초 안에 단어를 잇고 연속 콤보로 최고 점수에 도전하세요.
+          제한시간 안에 단어를 잇고 연속 콤보로 최고 점수에 도전하세요. (초급 15초 / 일반 10초)
         </p>
       </div>
 
@@ -145,7 +145,7 @@ export const GameModeSelector: React.FC<GameModeSelectorProps> = ({
                     : 'bg-neutral-900 text-white/50 hover:text-white border border-white/5'
                 }`}
               >
-                {diff === 'easy' ? '초급 (EASY)' : diff === 'normal' ? '중급 (NORMAL)' : '고수 (HARD)'}
+                {diff === 'easy' ? '초급 (15초 넉넉)' : diff === 'normal' ? '중급 (10초 표준)' : '고수 (10초 달인)'}
               </button>
             ))}
           </div>

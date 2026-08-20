@@ -30,15 +30,15 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
           </button>
         </div>
 
-        {/* Section 1: 10초 제한시간 */}
+        {/* Section 1: 제한시간 */}
         <div className="flex gap-3 bg-[#0a0a0a] p-4 rounded-2xl border border-white/10">
           <div className="p-2.5 rounded-xl bg-neutral-900 text-white shrink-0 h-fit">
             <Clock className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="font-black text-sm text-white uppercase tracking-wider">10.00 SEC TIME ATTACK</h3>
+            <h3 className="font-black text-sm text-white uppercase tracking-wider">TURN TIME ATTACK (15초/10초)</h3>
             <p className="text-xs text-neutral-400 mt-1 leading-relaxed">
-              자신의 턴이 시작되면 <b>10.0초</b> 카운트다운이 시작됩니다. 제한시간 내에 단어를 완성하지 못하면 타임아웃으로 패배합니다. 빠르게 입력할수록 추가 보너스 점수를 얻습니다!
+              자신의 턴이 시작되면 카운트다운이 시작됩니다. <b>초급 모드는 15.0초</b>의 여유로운 시간이 주어지며, <b>중급/고급은 10.0초</b>의 긴박한 타임어택으로 진행됩니다. 빠르게 입력할수록 추가 보너스 점수를 얻습니다!
             </p>
           </div>
         </div>

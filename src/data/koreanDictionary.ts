@@ -701,13 +701,14 @@ export function pickNextAiWord(
 }
 
 /**
- * 단어의 유효성 검사 (길이, 두음법칙 일치, 중복 여부, 한글 여부)
+ * 단어의 유효성 검사 (길이, 두음법칙 일치, 중복 여부, 한글 여부, 사전 등재 여부)
  */
 export interface ValidationResult {
   isValid: boolean;
   reason?: string;
   word?: string;
   dueumApplied?: boolean;
+  isDictionaryWord?: boolean;
 }
 
 export function validatePlayerWord(
@@ -715,22 +716,38 @@ export function validatePlayerWord(
   targetChar: string | null,
   usedWords: Set<string>
 ): ValidationResult {
-  const word = input.replace(/[^가-힣]/g, '').trim();
+  const trimmed = input.trim();
 
-  // 1. 최소 2글자 이상 검사
-  if (word.length < 2) {
-    return { isValid: false, reason: '단어는 최소 2글자 이상이어야 합니다.' };
+  // 0. 빈 입력 검사
+  if (!trimmed) {
+    return { isValid: false, reason: '단어를 입력해주세요.' };
   }
 
-  // 2. 한글 음절 여부 검사
+  // 1. 특수문자/공백/숫자/영문 포함 검사
   const hangulRegex = /^[가-힣]+$/;
-  if (!hangulRegex.test(word)) {
-    return { isValid: false, reason: '한글 단어만 입력할 수 있습니다.' };
+  if (!hangulRegex.test(trimmed)) {
+    return {
+      isValid: false,
+      reason: `'${trimmed}'에 한글이 아닌 문자(영문, 숫자, 공백, 특수문자)가 포함되어 있습니다. 한글만 입력해주세요.`
+    };
+  }
+
+  const word = trimmed;
+
+  // 2. 최소 2글자 이상 검사
+  if (word.length < 2) {
+    return {
+      isValid: false,
+      reason: `단어는 2글자 이상이어야 합니다. (입력한 단어: '${word}' - 1글자)`
+    };
   }
 
   // 3. 이미 사용된 단어인지 검사
   if (usedWords.has(word)) {
-    return { isValid: false, reason: `'${word}'(은)는 이미 사용된 단어입니다!` };
+    return {
+      isValid: false,
+      reason: `'${word}'(은)는 이미 이번 게임에서 사용된 단어입니다! (중복 단어 사용 불가)`
+    };
   }
 
   // 4. 시작 단어가 아닐 경우 끝말잇기 규칙 및 두음법칙 일치 검사
@@ -742,20 +759,30 @@ export function validatePlayerWord(
       if (validStarts.length > 1) {
         return {
           isValid: false,
-          reason: `'${targetChar}'(또는 두음법칙 '${validStarts.join(', ')}') (으)로 시작해야 합니다!`
+          reason: `'${word}'의 첫 글자가 '${firstChar}'입니다. 앞 단어 끝 글자인 '${targetChar}' 또는 두음법칙('${validStarts.slice(1).join(', ')}')으로 시작해야 합니다!`
         };
       }
       return {
         isValid: false,
-        reason: `'${targetChar}'(으)로 시작하는 단어를 입력해야 합니다!`
+        reason: `'${word}'의 첫 글자가 '${firstChar}'입니다. 앞 단어 끝 글자인 '${targetChar}'(으)로 시작해야 합니다!`
       };
     }
+  }
+
+  // 5. 사전 등재 여부 확인
+  const isDict = Boolean(RAW_DICTIONARY[word]);
+  if (!isDict) {
+    return {
+      isValid: false,
+      reason: `'${word}'(은)는 사전에 등록되지 않은 단어입니다. 표준 국어 명사를 입력해주세요.`
+    };
   }
 
   return {
     isValid: true,
     word,
-    dueumApplied: targetChar ? word[0] !== targetChar : false
+    dueumApplied: targetChar ? word[0] !== targetChar : false,
+    isDictionaryWord: true
   };
 }
 
