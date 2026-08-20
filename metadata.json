@@ -1,0 +1,6 @@
+{
+  "name": "끝말잇기 챔피언 - 10초 릴레이 & 음성 인식",
+  "description": "10초 제한시간과 음성 인식을 지원하는 실시간 한국어 끝말잇기 게임. 두음법칙 지원, AI 대전 및 콤보 점수 시스템.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
